@@ -119,6 +119,7 @@ module "jenkins" {
   create_load_balancer_service = var.jenkins_create_load_balancer_service
   load_balancer_annotations    = var.jenkins_load_balancer_annotations
   load_balancer_source_ranges  = var.jenkins_load_balancer_source_ranges
+  load_balancer_internal       = var.jenkins_load_balancer_internal
 
   # Ingress
   ingress_enabled         = var.jenkins_ingress_enabled
@@ -197,6 +198,7 @@ module "argocd" {
   create_load_balancer_service = var.argocd_create_load_balancer_service
   load_balancer_annotations    = var.argocd_load_balancer_annotations
   load_balancer_source_ranges  = var.argocd_load_balancer_source_ranges
+  load_balancer_internal       = var.argocd_load_balancer_internal
 
   # Ingress
   ingress_enabled         = var.argocd_ingress_enabled

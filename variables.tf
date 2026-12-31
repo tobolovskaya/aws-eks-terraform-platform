@@ -320,9 +320,26 @@ variable "jenkins_load_balancer_annotations" {
 }
 
 variable "jenkins_load_balancer_source_ranges" {
-  description = "CIDR blocks for the LoadBalancer"
+  description = "CIDR blocks allowed to reach the Jenkins LoadBalancer. Required when it is turned on (an empty list in Kubernetes means everyone). IP filtering is defense in depth, not authentication"
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+  default     = []
+
+  validation {
+    condition = alltrue([
+      for cidr in var.jenkins_load_balancer_source_ranges : (
+        can(cidrhost(cidr, 0)) &&
+        !startswith(lower(cidr), "::ffff:") &&
+        try(tonumber(split("/", cidr)[1]), -1) >= (strcontains(cidr, ":") ? 48 : 16)
+      )
+    ])
+    error_message = "Jenkins accepts only specific CIDR blocks: IPv4 /16 or narrower, IPv6 /48 or narrower, no IPv4-mapped IPv6. 0.0.0.0/0, ::/0 and other very wide ranges are rejected."
+  }
+}
+
+variable "jenkins_load_balancer_internal" {
+  description = "Make the optional Jenkins LoadBalancer internal (reachable only from the VPC). Set to false only with TLS and a deliberate decision"
+  type        = bool
+  default     = true
 }
 
 variable "jenkins_ingress_enabled" {
@@ -585,9 +602,26 @@ variable "argocd_load_balancer_annotations" {
 }
 
 variable "argocd_load_balancer_source_ranges" {
-  description = "CIDR blocks for the LoadBalancer"
+  description = "CIDR blocks allowed to reach the Argo CD LoadBalancer. Required when it is turned on (an empty list in Kubernetes means everyone). IP filtering is defense in depth, not authentication"
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+  default     = []
+
+  validation {
+    condition = alltrue([
+      for cidr in var.argocd_load_balancer_source_ranges : (
+        can(cidrhost(cidr, 0)) &&
+        !startswith(lower(cidr), "::ffff:") &&
+        try(tonumber(split("/", cidr)[1]), -1) >= (strcontains(cidr, ":") ? 48 : 16)
+      )
+    ])
+    error_message = "Argo CD accepts only specific CIDR blocks: IPv4 /16 or narrower, IPv6 /48 or narrower, no IPv4-mapped IPv6. 0.0.0.0/0, ::/0 and other very wide ranges are rejected."
+  }
+}
+
+variable "argocd_load_balancer_internal" {
+  description = "Make the optional Argo CD LoadBalancer internal (reachable only from the VPC). Set to false only with TLS and a deliberate decision"
+  type        = bool
+  default     = true
 }
 
 variable "argocd_ingress_enabled" {

@@ -325,7 +325,14 @@ resource "kubernetes_service" "jenkins_lb" {
       "app.kubernetes.io/name"     = "jenkins"
       "app.kubernetes.io/instance" = var.release_name
     }
-    annotations = var.load_balancer_annotations
+    annotations = merge(
+      var.load_balancer_annotations,
+      var.load_balancer_internal ? tomap({
+        # AWS cloud controller manager and AWS Load Balancer Controller
+        "service.beta.kubernetes.io/aws-load-balancer-internal" = "true"
+        "service.beta.kubernetes.io/aws-load-balancer-scheme"   = "internal"
+      }) : tomap({})
+    )
   }
 
   spec {
@@ -344,6 +351,15 @@ resource "kubernetes_service" "jenkins_lb" {
     }
 
     load_balancer_source_ranges = var.load_balancer_source_ranges
+  }
+
+  lifecycle {
+    # Kubernetes treats an empty loadBalancerSourceRanges as "allow everyone",
+    # so the admin UI is only exposed to explicitly listed networks.
+    precondition {
+      condition     = length(var.load_balancer_source_ranges) > 0
+      error_message = "Set load_balancer_source_ranges (for example [\"203.0.113.10/32\"]) before turning on the Jenkins LoadBalancer."
+    }
   }
 }
 
