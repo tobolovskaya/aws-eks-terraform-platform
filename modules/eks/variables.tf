@@ -38,6 +38,12 @@ variable "subnet_ids" {
   }
 }
 
+variable "node_subnet_ids" {
+  description = "Private subnets for worker nodes. Used by every node group that does not list its own subnet_ids. There is no fallback to the cluster subnets, which include public ones"
+  type        = list(string)
+  default     = []
+}
+
 variable "allowed_cidr_blocks" {
   description = "CIDR blocks allowed to reach the API server"
   type        = list(string)

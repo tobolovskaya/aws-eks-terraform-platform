@@ -80,7 +80,7 @@ Checkov findings went from **33 to 0**: 18 fixed in code, 15 skipped with a writ
 
 Other defaults:
 
-- Database and worker nodes in **private subnets**
+- Database and worker nodes in **private subnets**: node groups use the private subnets unless they list their own, there is no fallback to the public cluster subnets, and the launch template never assigns a public IP
 - **No public admin UIs:** Jenkins and Argo CD are `ClusterIP`. An optional LoadBalancer is internal and needs explicit, narrow CIDR blocks (see [Admin access](#admin-access))
 - **Encrypted** Terraform state, with locking in DynamoDB
 - **No secrets in Git:** `*.tfvars` and `*.tfstate` are ignored; only `terraform.tfvars.example` with placeholders is committed. Full history scanned with [gitleaks](https://github.com/gitleaks/gitleaks): no leaks found.

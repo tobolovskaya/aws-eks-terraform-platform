@@ -88,9 +88,10 @@ run "eks_api_is_private_and_secrets_encrypted" {
   }
 
   variables {
-    cluster_name = "test-cluster"
-    vpc_id       = "vpc-12345678"
-    subnet_ids   = ["subnet-11111111", "subnet-22222222"]
+    cluster_name    = "test-cluster"
+    vpc_id          = "vpc-12345678"
+    subnet_ids      = ["subnet-11111111", "subnet-22222222"]
+    node_subnet_ids = ["subnet-11111111", "subnet-22222222"]
   }
 
   assert {
@@ -455,5 +456,90 @@ run "jenkins_load_balancer_is_internal_with_narrow_cidr" {
   assert {
     condition     = kubernetes_service.jenkins_lb[0].metadata[0].annotations["service.beta.kubernetes.io/aws-load-balancer-scheme"] == "internal"
     error_message = "The Jenkins LoadBalancer must be internal by default."
+  }
+}
+
+# Worker nodes: private subnets by default, no public IP, fail closed
+# (synthetic subnet IDs, mocked providers)
+run "eks_nodes_use_private_subnets_by_default" {
+  command = plan
+
+  module {
+    source = "./modules/eks"
+  }
+
+  variables {
+    cluster_name    = "test-cluster"
+    vpc_id          = "vpc-12345678"
+    subnet_ids      = ["subnet-private1", "subnet-private2", "subnet-public1", "subnet-public2"]
+    node_subnet_ids = ["subnet-private1", "subnet-private2"]
+  }
+
+  assert {
+    condition     = toset(aws_eks_node_group.main[0].subnet_ids) == toset(["subnet-private1", "subnet-private2"])
+    error_message = "Node groups without their own subnets must use the private node subnets, not the cluster subnets."
+  }
+
+  assert {
+    condition     = tostring(aws_launch_template.node_group[0].network_interfaces[0].associate_public_ip_address) == "false"
+    error_message = "The node launch template must never assign a public IP."
+  }
+
+  assert {
+    condition     = length(aws_launch_template.node_group[0].network_interfaces[0].security_groups) == 1
+    error_message = "Nodes must keep the node security group."
+  }
+}
+
+run "eks_nodes_fail_closed_without_private_subnets" {
+  command = plan
+
+  module {
+    source = "./modules/eks"
+  }
+
+  variables {
+    cluster_name = "test-cluster"
+    vpc_id       = "vpc-12345678"
+    subnet_ids   = ["subnet-private1", "subnet-private2", "subnet-public1", "subnet-public2"]
+  }
+
+  expect_failures = [aws_eks_node_group.main]
+}
+
+run "eks_node_group_explicit_subnets_override" {
+  command = plan
+
+  module {
+    source = "./modules/eks"
+  }
+
+  variables {
+    cluster_name    = "test-cluster"
+    vpc_id          = "vpc-12345678"
+    subnet_ids      = ["subnet-private1", "subnet-private2", "subnet-public1", "subnet-public2"]
+    node_subnet_ids = ["subnet-private1", "subnet-private2"]
+    node_groups = [
+      {
+        name                       = "custom"
+        instance_types             = ["t3.medium"]
+        ami_type                   = "AL2023_x86_64_STANDARD"
+        capacity_type              = "ON_DEMAND"
+        desired_size               = 1
+        max_size                   = 2
+        min_size                   = 1
+        max_unavailable_percentage = 25
+        disk_size                  = 50
+        disk_type                  = "gp3"
+        subnet_ids                 = ["subnet-private3"]
+        labels                     = {}
+        taints                     = []
+      }
+    ]
+  }
+
+  assert {
+    condition     = toset(aws_eks_node_group.main[0].subnet_ids) == toset(["subnet-private3"])
+    error_message = "A node group's own subnet_ids must take precedence."
   }
 }
