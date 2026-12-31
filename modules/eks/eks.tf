@@ -151,7 +151,12 @@ resource "aws_launch_template" "node_group" {
 
   name_prefix = "${var.cluster_name}-${var.node_groups[count.index].name}-"
 
-  vpc_security_group_ids = [aws_security_group.node_group.id]
+  # Nodes never get a public IP, whatever the subnet setting is
+  network_interfaces {
+    associate_public_ip_address = false
+    security_groups             = [aws_security_group.node_group.id]
+    delete_on_termination       = true
+  }
 
   # Block device settings
   dynamic "block_device_mappings" {
@@ -244,8 +249,9 @@ resource "aws_eks_node_group" "main" {
   cluster_name    = aws_eks_cluster.main.name
   node_group_name = var.node_groups[count.index].name
   node_role_arn   = aws_iam_role.node_group.arn
-  # Empty list in the node group config means: use the cluster subnets
-  subnet_ids = length(var.node_groups[count.index].subnet_ids) > 0 ? var.node_groups[count.index].subnet_ids : var.subnet_ids
+  # Empty list in the node group config means: use the private node subnets.
+  # No fallback to the cluster subnets (they include public subnets).
+  subnet_ids = length(var.node_groups[count.index].subnet_ids) > 0 ? var.node_groups[count.index].subnet_ids : var.node_subnet_ids
 
   # Instance settings
   instance_types = var.node_groups[count.index].instance_types
@@ -294,6 +300,12 @@ resource "aws_eks_node_group" "main" {
   ]
 
   lifecycle {
+    # Fail closed: refuse to place nodes when no private subnets are given
+    precondition {
+      condition     = length(var.node_groups[count.index].subnet_ids) > 0 || length(var.node_subnet_ids) > 0
+      error_message = "Node group has no subnets. Set node_subnet_ids to the private subnets, or subnet_ids on the node group."
+    }
+
     ignore_changes = [scaling_config[0].desired_size]
   }
 }

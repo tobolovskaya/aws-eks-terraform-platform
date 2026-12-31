@@ -51,6 +51,8 @@ module "eks" {
   # Network parameters
   vpc_id     = module.vpc.vpc_id
   subnet_ids = concat(module.vpc.private_subnet_ids, module.vpc.public_subnet_ids)
+  # Worker nodes only in private subnets (public subnets assign public IPs)
+  node_subnet_ids = module.vpc.private_subnet_ids
 
   # Node Groups
   node_groups = var.node_groups
