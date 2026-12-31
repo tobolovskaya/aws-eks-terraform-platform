@@ -81,8 +81,18 @@ Checkov findings went from **33 to 0**: 18 fixed in code, 15 skipped with a writ
 Other defaults:
 
 - Database and worker nodes in **private subnets**
+- **No public admin UIs:** Jenkins and Argo CD are `ClusterIP`. An optional LoadBalancer is internal and needs explicit, narrow CIDR blocks (see [Admin access](#admin-access))
 - **Encrypted** Terraform state, with locking in DynamoDB
 - **No secrets in Git:** `*.tfvars` and `*.tfstate` are ignored; only `terraform.tfvars.example` with placeholders is committed. Full history scanned with [gitleaks](https://github.com/gitleaks/gitleaks): no leaks found.
+
+## Admin access
+
+Jenkins and Argo CD are admin interfaces: Jenkins can run code through its script console, and Argo CD can deploy anything to the cluster. They are `ClusterIP` services by default, and this repository installs no ingress controller, so by default they are not reachable from outside the cluster.
+
+- **Recommended:** `kubectl port-forward` through the private EKS API, or a VPN into the VPC.
+- **Optional LoadBalancer** (`*_service_type = "LoadBalancer"` and `*_create_load_balancer_service = true`): internal by default, and Terraform refuses to create it without `*_load_balancer_source_ranges`. Wide ranges such as `0.0.0.0/0`, `0.0.0.0/1`, `10.0.0.0/8`, `::/0` or IPv4-mapped IPv6 are rejected. Kubernetes treats an empty list as open to everyone, which is why the list is required.
+- **TLS:** neither LoadBalancer has TLS. Jenkins listens on plain HTTP (port 80), and the Argo CD server runs with `--insecure` (`modules/argo_cd/values.yaml`), so port 443 on its LoadBalancer is plain HTTP too. Passwords and session tokens would cross the network unencrypted. Use the Ingress with TLS (`*_ingress_tls_enabled`, on by default) or a TLS listener on the load balancer before anyone logs in.
+- **IP filtering is defense in depth, not authentication.** Keep strong admin credentials, and use SSO where possible. Set `*_load_balancer_internal = false` only with TLS and a deliberate decision.
 
 ## ⚠️ Cost
 

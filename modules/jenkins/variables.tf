@@ -161,9 +161,26 @@ variable "load_balancer_annotations" {
 }
 
 variable "load_balancer_source_ranges" {
-  description = "CIDR blocks allowed to reach the LoadBalancer"
+  description = "CIDR blocks allowed to reach the Jenkins LoadBalancer. Required when it is turned on (an empty list in Kubernetes means everyone). IP filtering is defense in depth, not authentication"
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+  default     = []
+
+  validation {
+    condition = alltrue([
+      for cidr in var.load_balancer_source_ranges : (
+        can(cidrhost(cidr, 0)) &&
+        !startswith(lower(cidr), "::ffff:") &&
+        try(tonumber(split("/", cidr)[1]), -1) >= (strcontains(cidr, ":") ? 48 : 16)
+      )
+    ])
+    error_message = "Jenkins accepts only specific CIDR blocks: IPv4 /16 or narrower, IPv6 /48 or narrower, no IPv4-mapped IPv6. 0.0.0.0/0, ::/0 and other very wide ranges are rejected."
+  }
+}
+
+variable "load_balancer_internal" {
+  description = "Make the optional Jenkins LoadBalancer internal (reachable only from the VPC). Set to false only with TLS and a deliberate decision"
+  type        = bool
+  default     = true
 }
 
 # Ingress settings
